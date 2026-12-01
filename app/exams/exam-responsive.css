@@ -1,0 +1,2 @@
+.exam-summary{grid-template-columns:repeat(5,minmax(0,1fr))}.admin-exam-link{display:flex;gap:15px;padding:12px 0;color:#2563A6;font-size:14px;font-weight:700}.admin-top a{color:#2563A6}
+@media(max-width:700px){.exam-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-exam-link{flex-wrap:wrap;gap:8px;font-size:12px}}
