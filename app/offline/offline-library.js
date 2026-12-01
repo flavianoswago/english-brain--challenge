@@ -35,6 +35,9 @@ export default function OfflineLibrary() {
   const [message, setMessage] = useState("");
   const online = useNetworkStatus();
   const [loading, setLoading] = useState(true);
+  const [installed, setInstalled] = useState(false);
+  const [updateReady, setUpdateReady] = useState(false);
+  const [storageSummary, setStorageSummary] = useState("Checking device storage…");
 
   const refresh = useCallback(async () => {
     try {
@@ -47,8 +50,20 @@ export default function OfflineLibrary() {
 
   useEffect(() => {
     const loadTimer = window.setTimeout(() => { void refresh(); }, 0);
+    const installTimer = window.setTimeout(() => setInstalled(Boolean(window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true)), 0);
     window.addEventListener(offlineUpdateEvent,refresh);
-    return () => { window.clearTimeout(loadTimer); window.removeEventListener(offlineUpdateEvent,refresh); };
+    const checkPwaState = () => navigator.serviceWorker?.getRegistration().then(registration => setUpdateReady(Boolean(registration?.waiting))).catch(() => {});
+    const onInstalled = () => setInstalled(true);
+    const onPwaState = () => void checkPwaState();
+    void checkPwaState();
+    window.addEventListener("appinstalled",onInstalled);
+    window.addEventListener("ebc-pwa-state",onPwaState);
+    if (navigator.storage?.estimate) navigator.storage.estimate().then(({ usage, quota }) => {
+      const format = bytes => bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+      setStorageSummary(`${format(usage || 0)} used of approximately ${format(quota || 0)} available`);
+    }).catch(() => setStorageSummary("Storage estimate is not available in this browser."));
+    else window.setTimeout(() => setStorageSummary("Storage estimate is not available in this browser."), 0);
+    return () => { window.clearTimeout(loadTimer); window.clearTimeout(installTimer); window.removeEventListener(offlineUpdateEvent,refresh); window.removeEventListener("appinstalled",onInstalled); window.removeEventListener("ebc-pwa-state",onPwaState); };
   }, [refresh]);
 
   const visibleCatalog = contentCatalog.filter((item)=>filter === "all" || item.type === filter);
@@ -72,6 +87,17 @@ export default function OfflineLibrary() {
   return <main className="offline-page">
     <header className="offline-header"><div><Link href="/" className="offline-brand">English Brain Challenge</Link><span className={`offline-connectivity ${online===false ? "offline" : "online"}`}>{online===null?"Checking connection":online ? "Online" : "Offline"}</span></div><div><Link href="/flashcards">Flashcards Academy</Link> · <Link href="/dashboard">Student dashboard</Link></div></header>
     <section className="offline-intro"><div className="offline-eyebrow">LEARN WHEREVER YOU ARE</div><h1>Offline learning library</h1><p>Save approved lessons, reading, vocabulary cards, and practice quizzes while connected. Saved material stays on this device and is available without internet.</p><div className="offline-intro-note">🔒 Passwords, student records, paid materials, and secure Quiz Arena answer keys are never saved here.</div></section>
+
+    <section className="offline-library-panel" id="app-installation" aria-labelledby="app-installation-title">
+      <div className="offline-section-heading"><div><h2 id="app-installation-title">App Installation and Offline Access</h2><p>{installed ? "Installed on this device." : "Install English Brain Challenge for a full-screen app experience."} {online === false ? "You are currently offline." : ""}</p></div></div>
+      <p>{saved.length} learning items saved on this device. {storageSummary}.</p>
+      <div className="offline-filter-row" role="group" aria-label="App installation and updates">
+        {!installed && <button type="button" onClick={() => window.dispatchEvent(new Event("ebc-request-pwa-install"))}>Install application</button>}
+        {updateReady && <button type="button" onClick={() => window.dispatchEvent(new Event("ebc-request-pwa-update"))}>Update application</button>}
+      </div>
+      {!installed && <div className="offline-install-instructions"><p><strong>Android or desktop:</strong> Use your browser menu and choose Install app or Add to Home Screen.</p><p><strong>iPhone or iPad:</strong> In Safari, tap Share, choose Add to Home Screen, then tap Add.</p></div>}
+      <p className="offline-save-notice">Previously saved lessons and pages can open offline. Sign-in, account sync, timed examinations, and private downloads require an internet connection. Queued practice syncs when you reconnect and sign in to the same account.</p>
+    </section>
 
     <section className="offline-library-panel" aria-labelledby="offline-library-title"><div className="offline-section-heading"><div><h2 id="offline-library-title">Choose content to save</h2><p>Only the app’s existing free learning content is listed.</p></div><span>{saved.length} saved</span></div>
       <div className="offline-filter-row" role="group" aria-label="Filter content type">{Object.entries(typeNames).map(([id,label])=><button type="button" key={id} className={filter===id?"active":""} aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}</div>
